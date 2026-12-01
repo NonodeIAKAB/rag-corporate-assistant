@@ -9,6 +9,8 @@ Pour ajouter un format (.xlsx, .pptx...), ajoute une fonction load_xxx()
 et branche-la dans EXTENSION_LOADERS.
 """
 
+import re
+from collections import Counter
 from pathlib import Path
 
 from langchain_core.documents import Document
@@ -40,6 +42,40 @@ def load_pdf(path: Path) -> list[Document]:
                 )
             )
     return docs
+
+
+# --- Nettoyage des titres courants -----------------------------------------
+# Un rapport annuel repete en haut et en bas de chaque page le titre du chapitre
+# et le pied de page ("2025 UNIVERSAL REGISTRATION DOCUMENT SAFRAN 381").
+# Le modele d'embeddings ne lit que les 128 premiers tokens d'un chunk : ces
+# titres occupent une partie de ce qu'il lit. Ils sont reperes automatiquement :
+# une ligne situee en bord de page et presente sur au moins 2 % des pages.
+LIGNES_BORD = 3
+SEUIL_REPETITION = 0.02
+
+
+def _normaliser_ligne(ligne: str) -> str:
+    """Espaces uniformes, chiffres remplaces par # : '381 SAFRAN' = '386 SAFRAN'."""
+    return re.sub(r"\d+", "#", re.sub(r"\s+", " ", ligne.strip()))
+
+
+def retirer_titres_courants(pages: list[Document]) -> list[Document]:
+    """Retire les titres et pieds de page repetes des pages d'un meme document."""
+    lignes_par_page = [[l for l in d.page_content.split("\n") if l.strip()] for d in pages]
+    compte = Counter()
+    for lignes in lignes_par_page:
+        compte.update({_normaliser_ligne(l) for l in lignes[:LIGNES_BORD] + lignes[-LIGNES_BORD:]})
+    seuil = max(3, int(SEUIL_REPETITION * len(pages)))
+    repetees = {l for l, n in compte.items() if n >= seuil}
+
+    nettoyees = []
+    for doc, lignes in zip(pages, lignes_par_page):
+        bords = set(range(LIGNES_BORD)) | set(range(len(lignes) - LIGNES_BORD, len(lignes)))
+        texte = "\n".join(l for i, l in enumerate(lignes)
+                          if not (i in bords and _normaliser_ligne(l) in repetees))
+        if texte.strip():
+            nettoyees.append(Document(page_content=texte, metadata=doc.metadata))
+    return nettoyees
 
 
 def load_docx(path: Path) -> list[Document]:
@@ -94,13 +130,17 @@ def load_raw_documents(raw_dir: Path = RAW_DATA_DIR) -> list[Document]:
     return documents
 
 
-def split_documents(documents: list[Document]) -> list[Document]:
+def split_documents(
+    documents: list[Document],
+    chunk_size: int = CHUNK_SIZE,
+    chunk_overlap: int = CHUNK_OVERLAP,
+) -> list[Document]:
     """Decoupe chaque Document (page ou fichier) en chunks avec chevauchement.
     On garde les metadata (source, page) sur chaque chunk : c'est ce qui
     permet de citer precisement la source dans la reponse finale."""
     splitter = RecursiveCharacterTextSplitter(
-        chunk_size=CHUNK_SIZE,
-        chunk_overlap=CHUNK_OVERLAP,
+        chunk_size=chunk_size,
+        chunk_overlap=chunk_overlap,
         separators=["\n\n", "\n", ". ", " ", ""],
     )
     chunks = splitter.split_documents(documents)
