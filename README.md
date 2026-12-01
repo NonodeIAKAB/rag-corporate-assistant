@@ -12,9 +12,7 @@ qu'on trouve chez un industriel (finance, conformité, sécurité).
 
 > Pourquoi ce projet : pouvoir interroger un document de 100+ pages en
 > langage naturel, avec des réponses **sourcées et traçables**, plutôt que
-> de dérouler le PDF à la main. Voir la feuille de route complète du
-> projet (choix du corpus, évaluation, présentation) dans le guide fourni
-> à côté de ce dépôt.
+> de dérouler le PDF à la main.
 
 > **Note** : ce projet est une démonstration personnelle, non affiliée à
 > Safran. Il utilise le Document d'Enregistrement Universel 2025 de
@@ -70,9 +68,16 @@ reranking, puis génération par le LLM à partir des seuls extraits retenus.
    pip install --upgrade pip
    pip install -r requirements.txt
    ```
-3. Copie `.env` et colle ta clé Groq gratuite
-   (https://console.groq.com/keys).
-4. Décompresse ton zip de documents dans `data/raw/` (PDF, DOCX ou TXT).
+3. Copie `.env.example` en `.env`, puis colle ta clé Groq gratuite
+   (https://console.groq.com/keys) :
+   ```bash
+   # Windows : copy .env.example .env
+   # macOS/Linux : cp .env.example .env
+   ```
+4. Télécharge le corpus de test, le
+   [Document d'Enregistrement Universel 2025 de Safran](https://www.safran-group.com/fr/espace-presse/modalites-mise-disposition-du-document-enregistrement-universel-deu-2025-safran-2026-03-31)
+   (PDF public, en français ou en anglais), et place-le dans `data/raw/`.
+   Tout autre document PDF, DOCX ou TXT fonctionne aussi.
 5. Construis l'index :
    ```bash
    python -m rag.ingest_and_index

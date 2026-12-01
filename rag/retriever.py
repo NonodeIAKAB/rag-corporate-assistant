@@ -23,6 +23,7 @@ Deux ameliorations la-dessus :
 
 from langchain.retrievers import EnsembleRetriever
 from langchain_community.retrievers import BM25Retriever
+from langchain_community.vectorstores import FAISS
 from langchain_core.documents import Document
 from sentence_transformers import CrossEncoder
 
@@ -39,6 +40,7 @@ RERANKER_MODEL_NAME = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
 
 _cross_encoder: CrossEncoder | None = None
 _bm25_retriever: BM25Retriever | None = None
+_vectorstore: FAISS | None = None
 
 
 def _get_cross_encoder() -> CrossEncoder:
@@ -46,6 +48,23 @@ def _get_cross_encoder() -> CrossEncoder:
     if _cross_encoder is None:
         _cross_encoder = CrossEncoder(RERANKER_MODEL_NAME)
     return _cross_encoder
+
+
+def _get_vectorstore() -> FAISS:
+    """Charge l'index FAISS et le modele d'embeddings une seule fois.
+    Les recharger a chaque question ralentissait inutilement chaque reponse."""
+    global _vectorstore
+    if _vectorstore is None:
+        _vectorstore = load_index()
+    return _vectorstore
+
+
+def reset_caches() -> None:
+    """A appeler apres une reconstruction de l'index, pour recharger
+    FAISS et BM25 a partir des nouveaux fichiers."""
+    global _vectorstore, _bm25_retriever
+    _vectorstore = None
+    _bm25_retriever = None
 
 
 def _get_bm25_retriever() -> BM25Retriever:
@@ -63,7 +82,7 @@ def _get_bm25_retriever() -> BM25Retriever:
 def retrieve(question: str, final_k: int = FINAL_K) -> list[Document]:
     """Recherche hybride (BM25 + FAISS) puis reranking cross-encoder.
     Retourne les final_k chunks les plus pertinents pour la question."""
-    vectorstore = load_index()
+    vectorstore = _get_vectorstore()
     vector_retriever = vectorstore.as_retriever(search_kwargs={"k": FETCH_K})
     bm25_retriever = _get_bm25_retriever()
 
