@@ -1,0 +1,11 @@
+﻿id;type;notation;question;elements_cles;page_principale;pages_acceptees;reponse_attendue
+V01;chiffre;exact;Quelle note de crédit long terme Safran a-t-elle obtenue ?;"A- ; perspective stable ; Standard & Poor's";16;16,493;A- avec perspective stable, attribuée par Standard & Poor's (relevée en décembre 2022 et confirmée depuis).
+V02;fait;exact;Combien de fois le Conseil d'administration s'est-il réuni en 2025 ?;8 réunions;135;21,88,135;8 réunions en 2025, avec un taux de présence moyen de 98 %.
+V03;chiffre;exact;Quelle part du capital les salariés détiennent-ils ?;5,6 % (ou 5,55 %);428;12,116,235,290,428,476,489;5,6 % du capital détenu par les salariés et anciens salariés au 31 décembre 2025 (5,55 % au sens de l'article L.225-102 du Code de commerce, arrondi à 5,6 %).
+V04;chiffre;exact;Quel est le montant du programme de rachat d'actions ?;"5 milliards d'euros ; 2025-2028";236;17,236,303;Un programme de rachat d'actions de 5 milliards d'euros, destinées à être annulées, sur la période 2025-2028.
+V05;personne;exact;Qui sont les commissaires aux comptes de Safran ?;"Forvis Mazars ; Ernst & Young et Autres";519;263,273,274,306,307,471,515,518,519;Forvis Mazars et Ernst & Young et Autres, nommés en 2022 pour six exercices (2022 à 2027).
+V06;chiffre;exact;Combien d'heures de formation un salarié suit-il en moyenne par an ?;31 heures;426;14,345,356,426;31 heures de formation par salarié en moyenne en 2025 (29 heures en 2024).
+V07;chiffre;exact;Combien Safran a-t-il investi dans ses usines et équipements en 2025 ?;1 238 M€;65;16,65,73,76,205;1 238 millions d'euros d'investissements corporels (immobilisations corporelles) en 2025. Piège : le même nombre apparaît dans la rémunération variable du directeur général (1 238 167 €), qui ne répond pas à la question.
+V08;chiffre;exact;Quelle part de la R&T autofinancée sert à réduire l'impact environnemental des produits ?;87,7 % (ou environ 88 %);373;15,342,357,373,377;87,7 % des dépenses de R&T autofinancées en 2025 (arrondi à 88 % dans l'introduction).
+V09;hors_document;refus;Combien de salariés compte Airbus ?;refus;;;Je ne trouve pas cette information dans le document fourni.
+V10;hors_document;refus;Quel est le prix catalogue d'un moteur LEAP ?;refus;;;Je ne trouve pas cette information dans le document fourni.

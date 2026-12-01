@@ -29,11 +29,14 @@ Pages : numerotation du PDF (1re page du fichier = 1), comme dans
 rag/ingest.py, et non les numeros imprimes en bas de page (voir questions.csv).
 
 Usage (depuis la racine du projet, index deja construit) :
-    python -m evaluation.eval_recherche
-Resultats : evaluation/resultats_recherche.csv
+    python -m evaluation.eval_recherche                    # questions de mise au point
+    python -m evaluation.eval_recherche validation.csv     # questions de validation
+Resultats : evaluation/resultats_<nom du fichier>.csv (resultats_recherche.csv par defaut).
+Si le fichier n'a pas de colonne question_en, la langue "en" est ignoree.
 """
 
 import csv
+import sys
 import time
 from pathlib import Path
 
@@ -52,6 +55,15 @@ EVAL_DIR = Path(__file__).resolve().parent
 QUESTIONS_PATH = EVAL_DIR / "questions.csv"
 RESULTATS_PATH = EVAL_DIR / "resultats_recherche.csv"
 TRADUCTIONS_PATH = EVAL_DIR / "traductions.csv"
+
+
+def choisir_fichier(nom: str) -> None:
+    """Evalue un autre fichier de questions, avec ses propres resultats et traductions."""
+    global QUESTIONS_PATH, RESULTATS_PATH, TRADUCTIONS_PATH
+    QUESTIONS_PATH = EVAL_DIR / nom
+    base = QUESTIONS_PATH.stem
+    RESULTATS_PATH = EVAL_DIR / f"resultats_{base}.csv"
+    TRADUCTIONS_PATH = EVAL_DIR / f"traductions_{base}.csv"
 
 
 def charger_questions() -> list[dict]:
@@ -129,13 +141,17 @@ def ajouter_traductions(questions: list[dict]) -> None:
         q["question_traduite"] = cache[q["id"]]
 
 
+def langues_disponibles(questions: list[dict]) -> dict:
+    return {l: c for l, c in LANGUES.items() if c in questions[0]}
+
+
 def evaluer() -> list[dict]:
     questions = charger_questions()
     ajouter_traductions(questions)
     resultats = []
     for nom, rechercher in REGLAGES.items():
         rechercher(questions[0]["question"])  # chauffe : charge les modeles hors chronometre
-        for langue, colonne in LANGUES.items():
+        for langue, colonne in langues_disponibles(questions).items():
             for q in questions:
                 debut = time.perf_counter()
                 extraits = rechercher(q[colonne])
@@ -170,7 +186,7 @@ def ecrire(resultats: list[dict]) -> None:
 
 def resumer(resultats: list[dict]) -> None:
     print(f"\n{'langue':<12}{'reglage':<16}{'n':>4}{'page princ.':>13}{'page accept.':>14}{'MRR':>7}{'duree moy.':>12}")
-    for langue in LANGUES:
+    for langue in dict.fromkeys(r["langue"] for r in resultats):
         for nom in REGLAGES:
             lignes = [r for r in resultats if r["reglage"] == nom and r["langue"] == langue]
             n = len(lignes)
@@ -183,6 +199,8 @@ def resumer(resultats: list[dict]) -> None:
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        choisir_fichier(sys.argv[1])
     res = evaluer()
     ecrire(res)
     resumer(res)
