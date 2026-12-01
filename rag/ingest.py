@@ -69,7 +69,7 @@ def load_raw_documents(raw_dir: Path = RAW_DATA_DIR) -> list[Document]:
     if not raw_dir.exists():
         raise FileNotFoundError(
             f"Dossier introuvable : {raw_dir}\n"
-            "Decompresse ton zip dedans avant de lancer l'ingestion."
+            "Place tes documents (PDF, DOCX, TXT) dans ce dossier avant de lancer l'ingestion."
         )
 
     documents: list[Document] = []
@@ -89,7 +89,7 @@ def load_raw_documents(raw_dir: Path = RAW_DATA_DIR) -> list[Document]:
     if not documents:
         raise ValueError(
             f"Aucun document exploitable trouve dans {raw_dir}. "
-            "Verifie que le zip est bien decompresse et contient des .pdf/.docx/.txt."
+            "Verifie que le dossier contient des fichiers .pdf, .docx ou .txt."
         )
     return documents
 
