@@ -6,3 +6,5 @@ data/raw/*
 !data/raw/.gitkeep
 data/index/*
 !data/index/.gitkeep
+evaluation/results.csv
+evaluation/results.json
