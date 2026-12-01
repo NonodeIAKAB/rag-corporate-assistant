@@ -18,13 +18,7 @@ from rag.retriever import retrieve
 
 TOP_K = 6
 
-# Le catalogue Groq change souvent (modeles ajoutes/retires). Configurable
-# via .env pour ne pas avoir a toucher au code si un modele n'est plus
-# disponible sur ton compte. Verifie la liste a jour sur ton compte ici :
-# https://console.groq.com/docs/models (section "vos modeles disponibles").
-# llama-3.1-8b-instant par defaut : petit, rapide, tres largement disponible.
-# Pour plus de qualite, essaie llama-3.3-70b-versatile ou openai/gpt-oss-120b
-# une fois que tu as confirme qu'il apparait dans TON compte.
+# Modele Groq configurable via .env (GROQ_MODEL) : le catalogue Groq evolue souvent.
 GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 
 SYSTEM_PROMPT = """Tu es l'assistant documentaire d'une entreprise industrielle.
@@ -42,12 +36,6 @@ Regles :
 Contexte :
 {context}
 """
-# {context} ci-dessus n'est PAS a remplir a la main : c'est une variable de
-# template LangChain, injectee automatiquement a chaque question dans
-# answer_question() (voir chain.invoke(...) plus bas), avec le texte des
-# chunks retrouves par le retriever (voir format_context()). Le contexte
-# change donc a chaque question posee - il ne peut pas etre fige ici.
-
 
 def format_context(docs: list[Document]) -> str:
     parts = []
@@ -62,17 +50,21 @@ def get_llm() -> ChatGroq:
     api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
         raise RuntimeError(
-            "GROQ_API_KEY manquante. Cree un fichier .env a partir de "
-            ".env.example et colle ta cle (https://console.groq.com/keys)."
+            "GROQ_API_KEY manquante. Cree un fichier .env a la racine du projet "
+            "(voir le README, etape 3) et colle ta cle (https://console.groq.com/keys)."
         )
     return ChatGroq(model=GROQ_MODEL, temperature=0, api_key=api_key)
 
 
 def answer_question(question: str, top_k: int = TOP_K) -> dict:
-    """Retourne {"answer": str, "sources": list[Document]}"""
-    # Recherche hybride (BM25 + FAISS) + reranking cross-encoder - voir
-    # rag/retriever.py pour le detail et le pourquoi.
-    retrieved_docs = retrieve(question, final_k=top_k)
+    """Retourne {"answer": str, "sources": list[Document], "question_recherche": str}"""
+    # La recherche se fait dans la langue du corpus (voir rag/query.py) ;
+    # le LLM recoit la question d'origine et repond en francais.
+    from rag.query import traduire_question  # import local : evite un import circulaire
+
+    question_recherche = traduire_question(question)
+    # Recherche hybride (BM25 + FAISS) + reranking : voir rag/retriever.py
+    retrieved_docs = retrieve(question_recherche, final_k=top_k)
 
     prompt = ChatPromptTemplate.from_messages(
         [
@@ -83,10 +75,11 @@ def answer_question(question: str, top_k: int = TOP_K) -> dict:
     llm = get_llm()
     chain = prompt | llm
 
-    # C'est ICI que {context} et {question} sont remplis dans le prompt -
-    # format_context(retrieved_docs) devient le contenu de {context} defini
-    # dans SYSTEM_PROMPT, pour CETTE question precise.
     response = chain.invoke(
         {"context": format_context(retrieved_docs), "question": question}
     )
-    return {"answer": response.content, "sources": retrieved_docs}
+    return {
+        "answer": response.content,
+        "sources": retrieved_docs,
+        "question_recherche": question_recherche,
+    }

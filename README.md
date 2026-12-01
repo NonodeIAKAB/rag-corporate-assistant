@@ -68,15 +68,23 @@ reranking, puis génération par le LLM à partir des seuls extraits retenus.
    pip install --upgrade pip
    pip install -r requirements.txt
    ```
-3. Copie `.env.example` en `.env`, puis colle ta clé Groq gratuite
-   (https://console.groq.com/keys) :
-   ```bash
-   # Windows : copy .env.example .env
-   # macOS/Linux : cp .env.example .env
+3. Crée à la racine du projet un fichier `.env` avec le contenu ci-dessous,
+   puis remplace `colle_ta_cle_ici` par ta clé Groq gratuite
+   (https://console.groq.com/keys). Ce fichier est exclu du dépôt par le
+   `.gitignore` : ta clé ne part jamais sur GitHub.
+   ```
+   GROQ_API_KEY=colle_ta_cle_ici
+   GROQ_MODEL=openai/gpt-oss-120b
+   # Langue du document indexé : la question est traduite dans cette langue
+   # avant la recherche (rag/query.py). Laisser vide si le document est dans
+   # la langue des questions.
+   LANGUE_CORPUS=English
    ```
 4. Télécharge le corpus de test, le
    [Document d'Enregistrement Universel 2025 de Safran](https://www.safran-group.com/fr/espace-presse/modalites-mise-disposition-du-document-enregistrement-universel-deu-2025-safran-2026-03-31)
-   (PDF public, en français ou en anglais), et place-le dans `data/raw/`.
+   (PDF public), et place-le dans `data/raw/`. Pour reproduire l'évaluation
+   (`evaluation/`), prends la **version anglaise** : les numéros de page de
+   `evaluation/questions.csv` correspondent à ce fichier (540 pages).
    Tout autre document PDF, DOCX ou TXT fonctionne aussi.
 5. Construis l'index :
    ```bash
