@@ -13,6 +13,7 @@ from rag.index import index_exists, INDEX_DIR
 from rag.ingest import RAW_DATA_DIR
 from rag.ingest_and_index import main as build_the_index
 from rag.chain import answer_question
+from rag.retriever import reset_caches
 
 load_dotenv()
 
@@ -45,6 +46,7 @@ with st.sidebar:
         else:
             with st.spinner("Ingestion + embeddings en cours (peut prendre 1-2 min)..."):
                 build_the_index()
+                reset_caches()
             st.success("Index reconstruit.")
             st.rerun()
 
@@ -79,6 +81,8 @@ if question:
                     result = answer_question(question)
                     st.markdown(result["answer"])
                     with st.expander("Sources utilisées"):
+                        if result.get("question_recherche") and result["question_recherche"] != question:
+                            st.caption(f"Recherche effectuée avec : « {result['question_recherche']} »")
                         for s in result["sources"]:
                             page = s.metadata.get("page")
                             ref = s.metadata.get("source", "inconnu") + (f" — page {page}" if page else "")
