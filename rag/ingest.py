@@ -112,8 +112,8 @@ def load_raw_documents(raw_dir: Path = RAW_DATA_DIR) -> list[Document]:
     skipped: list[str] = []
 
     for path in sorted(raw_dir.rglob("*")):
-        if not path.is_file():
-            continue
+        if not path.is_file() or path.name.startswith("."):
+            continue  # dossiers et fichiers caches (.gitkeep)
         loader = EXTENSION_LOADERS.get(path.suffix.lower())
         if loader is None:
             skipped.append(path.name)
@@ -149,6 +149,12 @@ def split_documents(
 
 def run_ingestion(raw_dir: Path = RAW_DATA_DIR) -> list[Document]:
     raw_docs = load_raw_documents(raw_dir)
+    # Titres courants retires fichier par fichier : + 1 question sur 16 avec
+    # chacun des trois reglages de recherche (evaluation/eval_chunks.py).
+    par_fichier: dict[str, list[Document]] = {}
+    for doc in raw_docs:
+        par_fichier.setdefault(doc.metadata["source"], []).append(doc)
+    raw_docs = [page for pages in par_fichier.values() for page in retirer_titres_courants(pages)]
     chunks = split_documents(raw_docs)
     print(f"[ingest] {len(raw_docs)} page(s)/fichier(s) -> {len(chunks)} chunks")
     return chunks
