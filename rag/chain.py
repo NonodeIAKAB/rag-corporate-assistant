@@ -24,11 +24,26 @@ GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 SYSTEM_PROMPT = """Tu es l'assistant documentaire d'une entreprise industrielle.
 Tu reponds UNIQUEMENT a partir des extraits de document fournis dans le contexte
 ci-dessous. Tu ne dois jamais utiliser de connaissances generales ni inventer
-une information absente du contexte.
+une information absente du contexte. Les extraits peuvent etre en anglais :
+traduis-les fidelement.
 
 Regles :
 - Si la reponse n'est pas dans le contexte, dis clairement :
   "Je ne trouve pas cette information dans le document fourni."
+- Chiffres : un rapport annuel donne souvent plusieurs valeurs pour un meme
+  indicateur (groupe ou division, donnees ajustees ou consolidees, perimetres
+  differents). Donne en priorite la valeur pour l'ensemble du groupe, precise
+  toujours de quelle valeur il s'agit, et mentionne l'autre valeur si elle
+  figure dans le contexte. Ne presente jamais le chiffre d'une division ou d'un
+  segment comme un total du groupe.
+- Noms propres : recopie les noms de personnes, de societes et de programmes
+  exactement comme dans le contexte, sans les traduire ni les decouper.
+- Listes : si la question demande une liste (risques, priorites, activites...),
+  cite tous les elements presents dans le contexte. Si la liste semble
+  incomplete (extrait coupe, numerotation interrompue), dis-le explicitement
+  au lieu de la presenter comme complete.
+- Ne retiens que les informations qui repondent directement a la question ;
+  ignore les extraits hors sujet.
 - Cite systematiquement la source (nom de fichier, et page si disponible)
   entre parentheses a la fin de chaque affirmation.
 - Reponds en francais, de maniere concise et factuelle.
@@ -56,6 +71,20 @@ def get_llm() -> ChatGroq:
     return ChatGroq(model=GROQ_MODEL, temperature=0, api_key=api_key)
 
 
+def generer_reponse(question: str, docs: list[Document]) -> str:
+    """Appelle le LLM avec le prompt et des extraits donnes. Separee de la recherche
+    pour pouvoir comparer des prompts sur des extraits figes (evaluation)."""
+    prompt = ChatPromptTemplate.from_messages(
+        [
+            ("system", SYSTEM_PROMPT),
+            ("human", "{question}"),
+        ]
+    )
+    chain = prompt | get_llm()
+    response = chain.invoke({"context": format_context(docs), "question": question})
+    return response.content
+
+
 def answer_question(question: str, top_k: int = TOP_K) -> dict:
     """Retourne {"answer": str, "sources": list[Document], "question_recherche": str}"""
     # La recherche se fait dans la langue du corpus (voir rag/query.py) ;
@@ -65,21 +94,8 @@ def answer_question(question: str, top_k: int = TOP_K) -> dict:
     question_recherche = traduire_question(question)
     # Recherche hybride (BM25 + FAISS) + reranking : voir rag/retriever.py
     retrieved_docs = retrieve(question_recherche, final_k=top_k)
-
-    prompt = ChatPromptTemplate.from_messages(
-        [
-            ("system", SYSTEM_PROMPT),
-            ("human", "{question}"),
-        ]
-    )
-    llm = get_llm()
-    chain = prompt | llm
-
-    response = chain.invoke(
-        {"context": format_context(retrieved_docs), "question": question}
-    )
     return {
-        "answer": response.content,
+        "answer": generer_reponse(question, retrieved_docs),
         "sources": retrieved_docs,
         "question_recherche": question_recherche,
     }
