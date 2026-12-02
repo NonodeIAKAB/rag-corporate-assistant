@@ -265,3 +265,6 @@ relancer la même commande avec `--reprendre`.
   service de recherche managé (Azure AI Search, OpenSearch) et un LLM
   hébergé dans le tenant du groupe, pour des raisons de résidence des
   données.
+  ```
+  
+**Arnaud Kamguia**, Data Analyst · [LinkedIn](https://www.linkedin.com/in/a-kamguia)
