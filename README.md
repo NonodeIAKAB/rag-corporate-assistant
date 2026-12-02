@@ -18,6 +18,14 @@ qu'on trouve chez un industriel (finance, conformité, sécurité).
 > Safran. Il utilise le Document d'Enregistrement Universel 2025 de
 > Safran (public, librement téléchargeable) comme corpus de test.
 
+## Démonstration
+
+![Question posée en français, recherche dans le document anglais, réponse sourcée](docs/demo.png)
+
+La question est traduite pour la recherche (ligne « Recherche effectuée
+avec »), la réponse cite ses pages, et les extraits utilisés restent
+consultables sous la réponse.
+
 ## Architecture
 
 ![Anatomie du RAG — architecture de l'assistant documentaire](docs/architecture.png)
@@ -219,16 +227,19 @@ confiance à 95 % va d'environ 60 % à 98 %.
 ### Reproduire
 
 ```bash
-python -m evaluation.eval_recherche                 # recherche : pages retrouvées, MRR
+python -m evaluation.eval_recherche                 # recherche : questions de développement
+python -m evaluation.eval_recherche validation.csv  # recherche : questions de validation
 python -m evaluation.eval_reponses                  # réponses : 30 questions de développement
 python -m evaluation.eval_reponses --fige evaluation/contexte_fige.json --nom v2
 python -m evaluation.eval_reponses test.csv         # jeu de test
 ```
 
 Les réponses notées sont dans `evaluation/reponses_notees*.csv`. Les extraits
-du document (`*contexte*.json`) ne sont pas publiés ; `contexte_fige.json`
-se régénère avec une exécution normale. Si Groq limite le débit (offre
-gratuite), relancer la même commande avec `--reprendre`.
+du document (`*contexte*.json`) ne sont pas publiés. Pour comparer des
+prompts sur extraits figés, lancer d'abord une exécution normale, puis
+copier `evaluation/reponses_contexte.json` sous le nom
+`evaluation/contexte_fige.json`. Si Groq limite le débit (offre gratuite),
+relancer la même commande avec `--reprendre`.
 
 ## Limites & pistes d'amélioration
 
