@@ -8,3 +8,6 @@ data/index/*
 !data/index/.gitkeep
 evaluation/results.csv
 evaluation/results.json
+evaluation/*contexte*.json
+evaluation/reponses*.csv
+!evaluation/reponses_notees*.csv

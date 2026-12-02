@@ -18,11 +18,22 @@ Notes possibles (colonne note) :
   juste | partielle | fausse | hallucination | refus_correct | refus_a_tort
 
 Usage (depuis la racine du projet, cle Groq dans .env) :
-    python -m evaluation.eval_reponses
+    python -m evaluation.eval_reponses            # 30 questions de developpement
+    python -m evaluation.eval_reponses test.csv   # jeu de test (a lancer une seule fois)
+Avec un fichier en argument, les sorties s'appellent reponses_<nom>.csv et
+reponses_<nom>_contexte.json.
+
+Mode "extraits figes" (pour comparer deux prompts) :
+    python -m evaluation.eval_reponses --fige evaluation/contexte_fige.json --nom v3
+Le script ne traduit pas la question et ne fait pas de recherche : il reutilise
+les extraits enregistres et n'appelle que le LLM. Seul le prompt change d'une
+execution a l'autre, ce qui rend la comparaison equitable.
+Sorties : reponses_<nom>.csv (le contexte est deja dans le fichier fige).
 Environ 60 appels a Groq (traduction + reponse) : le script fait une pause entre
 deux questions pour respecter les limites de l'offre gratuite.
 """
 
+import argparse
 import csv
 import json
 import re
@@ -87,13 +98,56 @@ def interroger(question: str, essais: int = 3) -> dict:
             time.sleep(30)
 
 
+def interroger_fige(question: str, extraits: list[dict], essais: int = 3) -> dict:
+    """Meme sortie que answer_question, mais avec des extraits deja enregistres."""
+    from langchain_core.documents import Document
+
+    from rag.chain import generer_reponse
+
+    docs = [
+        Document(page_content=e["texte"], metadata={"page": e["page"], "source": e.get("source", "inconnu")})
+        for e in extraits
+    ]
+    for essai in range(1, essais + 1):
+        try:
+            reponse = generer_reponse(question, docs)
+            return {"answer": reponse, "sources": docs, "question_recherche": "(extraits figes)"}
+        except Exception as erreur:
+            if essai == essais:
+                raise
+            print(f"   erreur ({erreur.__class__.__name__}), nouvel essai dans 30 s")
+            time.sleep(30)
+
+
+def lire_arguments() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Evaluation des reponses du RAG")
+    parser.add_argument("fichier", nargs="?", help="jeu de questions (ex. test.csv) ; par defaut les 30 questions de developpement")
+    parser.add_argument("--fige", help="fichier JSON d'extraits figes : pas de traduction ni de recherche")
+    parser.add_argument("--nom", help="suffixe des fichiers de sortie (ex. v3)")
+    return parser.parse_args()
+
+
 def main() -> None:
+    global JEUX, SORTIE_CSV, SORTIE_CONTEXTE
+    args = lire_arguments()
+    if args.fichier:
+        JEUX = {Path(args.fichier).stem: args.fichier}
+    nom = args.nom or (Path(args.fichier).stem if args.fichier else None)
+    if nom:
+        SORTIE_CSV = EVAL_DIR / f"reponses_{nom}.csv"
+        SORTIE_CONTEXTE = EVAL_DIR / f"reponses_{nom}_contexte.json"
+    extraits_figes = None
+    if args.fige:
+        extraits_figes = json.loads(Path(args.fige).read_text(encoding="utf-8"))
     load_dotenv()
     questions = [q for jeu, fichier in JEUX.items() for q in charger(jeu, fichier)]
     lignes, contextes = [], {}
     for i, q in enumerate(questions, 1):
         print(f"[{i}/{len(questions)}] {q['id']} {q['question']}")
-        resultat = interroger(q["question"])
+        if extraits_figes is not None:
+            resultat = interroger_fige(q["question"], extraits_figes[q["id"]])
+        else:
+            resultat = interroger(q["question"])
         pages = [d.metadata.get("page") for d in resultat["sources"]]
         acceptees = {int(p) for p in q["pages_acceptees"].split(",") if p.strip()}
         reponse = resultat["answer"].strip()
@@ -124,7 +178,8 @@ def main() -> None:
         w = csv.DictWriter(f, fieldnames=list(lignes[0].keys()), delimiter=";")
         w.writeheader()
         w.writerows(lignes)
-    SORTIE_CONTEXTE.write_text(json.dumps(contextes, ensure_ascii=False, indent=1), encoding="utf-8")
+    if extraits_figes is None:  # en mode fige, le contexte est deja dans le fichier fige
+        SORTIE_CONTEXTE.write_text(json.dumps(contextes, ensure_ascii=False, indent=1), encoding="utf-8")
 
     refus = sum(l["refus_detecte"] for l in lignes if l["notation"] == "refus")
     faux_refus = sum(l["refus_detecte"] for l in lignes if l["notation"] != "refus")
