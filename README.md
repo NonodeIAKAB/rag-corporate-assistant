@@ -95,10 +95,140 @@ reranking, puis génération par le LLM à partir des seuls extraits retenus.
    streamlit run app.py
    ```
 
+## Évaluation
+
+Un RAG peut sembler convaincant sur trois questions de démo et se tromper
+sur la quatrième. J'ai donc évalué séparément les deux étapes : la
+**recherche** (le bon passage est-il retrouvé ?) et la **réponse** (est-elle
+juste, et sans invention ?).
+
+### Méthode
+
+Trois jeux de questions, écrits à partir du document, avec pour chacune la
+réponse attendue et les pages qui la contiennent :
+
+| Jeu | Questions | Rôle |
+|---|---|---|
+| Développement (`questions.csv`) | 20, dont 4 hors document | réglage de la recherche et du prompt |
+| Validation (`validation.csv`) | 10, dont 2 hors document | contrôle des réglages |
+| Test (`test.csv`) | 12, dont 2 hors document | exécuté **une seule fois**, avec la configuration finale |
+
+Le fichier de test a été commité avant sa première exécution : l'historique
+Git montre qu'il n'a pas été ajusté après coup.
+
+- **Vérité terrain** : une page est acceptée si elle contient explicitement
+  tous les éléments clés de la réponse. Cette règle a été écrite après les
+  premiers essais, quand des pages valides étaient comptées en échec
+  (exemple : le nom du président figure sur plusieurs pages) ; elle a ensuite
+  été appliquée à toutes les questions.
+- **Notation des réponses** : à la main, en vérifiant chaque affirmation dans
+  les extraits réellement envoyés au LLM. Six notes possibles : juste,
+  partielle, fausse, hallucination (affirmation absente des extraits),
+  refus correct, refus à tort.
+
+### Recherche
+
+Configuration retenue : question traduite en anglais (langue du document),
+nettoyage des titres courants, BM25 + FAISS, reranking, 6 extraits envoyés
+au LLM.
+
+| Jeu | Bonne page parmi les 6 extraits | MRR |
+|---|---|---|
+| Développement (16 questions) | 94 % | 0,66 |
+| Validation (8 questions) | 100 % | 0,90 |
+| Test (10 questions) | 90 % (9/10) | non calculé |
+
+Le MRR mesure le rang de la première bonne page : 1 si elle arrive toujours
+en tête, 0,5 si elle arrive en moyenne en deuxième position.
+
+### Réponses : choix du prompt
+
+Première difficulté : deux exécutions ne sont pas comparables. La question
+est retraduite à chaque fois (« share repurchase » devient « share
+buyback »), les extraits changent, et on ne sait plus si une différence vient
+du prompt ou de la recherche. Les prompts ont donc été comparés sur des
+**extraits figés** (`--fige`) : seul le prompt varie.
+
+| Mêmes extraits, 30 questions | v1 | v2 (retenu) | v3 |
+|---|---|---|---|
+| Justes | 14 | **16** | 14 |
+| Partielles | 7 | 6 | 8 |
+| Fausses | 3 | **1** | 2 |
+| Refus à tort | 0 | 1 | 0 |
+| Hallucinations | 0 | 0 | 0 |
+| Refus corrects | 6/6 | 6/6 | 6/6 |
+
+- La v2 ajoute des règles sur les chiffres (un rapport annuel donne souvent
+  plusieurs valeurs : groupe ou division, consolidé ou ajusté). Elle corrige
+  les erreurs du type « 718 M€ d'investissements » (le chiffre d'une
+  division présenté comme celui du groupe, au lieu de 1 238 M€).
+- La v3 tentait de corriger le refus à tort de la v2 ; elle a cassé deux
+  autres questions. J'ai arrêté là : continuer à retoucher le prompt sur les
+  mêmes 24 questions revenait à l'ajuster à ces questions plutôt qu'à
+  l'améliorer.
+- Critère de choix : pour un assistant documentaire, **une réponse fausse
+  est plus grave qu'un refus**. Un refus pousse à vérifier dans le
+  document, un mauvais chiffre est cru.
+- Même avec le même prompt, les mêmes extraits et une température à 0, une
+  réponse peut changer d'une exécution à l'autre. Un écart d'une ou deux
+  questions entre deux prompts est donc dans le bruit.
+
+### Test final
+
+Prompt v2, application complète (traduction, recherche, génération),
+exécution unique :
+
+| 12 questions | Résultat |
+|---|---|
+| Justes | 9 / 10 |
+| Fausses | 0 |
+| Hallucinations | 0 |
+| Refus à tort | 1 (le tableau de la rémunération totale n'a pas été retrouvé) |
+| Refus corrects | 2 / 2 |
+
+Ce 9/10 est meilleur que les 16/24 du développement, mais ce n'est pas un
+progrès du système : le jeu de test contient surtout des questions
+factuelles qui tiennent sur une page. Avec 10 questions, l'intervalle de
+confiance à 95 % va d'environ 60 % à 98 %.
+
+### Ce que je retiens
+
+- **Aucune hallucination** sur l'ensemble des exécutions, et tous les refus
+  attendus sont obtenus : le système préfère dire qu'il ne sait pas.
+- **Point faible : les questions de synthèse** (principaux risques, priorités
+  stratégiques, politique de développement durable). La réponse complète
+  compte 8 à 15 éléments dispersés sur plusieurs pages ; 6 extraits de
+  1 000 caractères ne peuvent pas tout contenir, et le modèle présente
+  parfois une liste partielle comme complète. Aucune version du prompt n'a
+  corrigé ce point : c'est une limite de la recherche.
+
+### Reproduire
+
+```bash
+python -m evaluation.eval_recherche                 # recherche : pages retrouvées, MRR
+python -m evaluation.eval_reponses                  # réponses : 30 questions de développement
+python -m evaluation.eval_reponses --fige evaluation/contexte_fige.json --nom v2
+python -m evaluation.eval_reponses test.csv         # jeu de test
+```
+
+Les réponses notées sont dans `evaluation/reponses_notees*.csv`. Les extraits
+du document (`*contexte*.json`) ne sont pas publiés ; `contexte_fige.json`
+se régénère avec une exécution normale. Si Groq limite le débit (offre
+gratuite), relancer la même commande avec `--reprendre`.
+
 ## Limites & pistes d'amélioration
 
-- Pas d'évaluation chiffrée automatisée (RAGAS) — à ajouter dans
-  `evaluation/` avant la version portfolio finale.
-- En environnement d'entreprise (Safran/Renault/TotalEnergies), ce pipeline
-  s'appuierait plutôt sur Azure AI Search / OpenSearch et un LLM hébergé
-  dans le tenant du groupe, pour des raisons de résidence des données.
+- **Questions de synthèse** : pistes à tester, en priorité augmenter le
+  nombre d'extraits pour ce type de question, ou découper le document par
+  section plutôt que par blocs de 1 000 caractères.
+- **Taille de l'évaluation** : un seul document, une quarantaine de
+  questions, notées par une seule personne. Les tendances sont nettes, les
+  pourcentages restent indicatifs. Une notation automatique (RAGAS, ou un
+  LLM juge validé sur mes notes manuelles) permettrait d'élargir le jeu.
+- **Modèle d'embeddings** : il ne lit que les 128 premiers tokens de chaque
+  extrait, alors qu'un extrait de 1 000 caractères en compte davantage. Un
+  modèle acceptant des textes plus longs est une piste.
+- En environnement d'entreprise, ce pipeline s'appuierait plutôt sur un
+  service de recherche managé (Azure AI Search, OpenSearch) et un LLM
+  hébergé dans le tenant du groupe, pour des raisons de résidence des
+  données.
