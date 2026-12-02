@@ -22,23 +22,37 @@ qu'on trouve chez un industriel (finance, conformité, sécurité).
 
 ![Anatomie du RAG — architecture de l'assistant documentaire](docs/architecture.png)
 
-Deux temps : l'**indexation** (en haut) ne tourne qu'une fois — le document
-est découpé, vectorisé et rangé dans FAISS. L'**interrogation** (en bas)
-tourne à chaque question — recherche hybride (mots-clés + sémantique),
-reranking, puis génération par le LLM à partir des seuls extraits retenus.
+Deux temps. L'**indexation** (en haut) ne tourne qu'une fois : le document
+est nettoyé, découpé en extraits de 1 000 caractères, vectorisé et rangé
+dans FAISS. L'**interrogation** (en bas) tourne à chaque question : la
+question est traduite dans la langue du document, la recherche hybride
+remonte 20 extraits, le reranker en garde 6, et le LLM répond à partir de
+ces seuls extraits.
 
+- **Nettoyage** : les titres courants (lignes répétées en haut et en bas
+  des pages) sont retirés avant le découpage, pour qu'ils ne polluent pas
+  la recherche — voir `rag/ingest.py`.
+- **Découpage** : extraits de 1 000 caractères avec un recouvrement de 150,
+  chacun garde son numéro de page pour la citation.
 - **Embeddings** : `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`,
   local et gratuit (pas de clé API pour cette étape).
 - **Vector store** : FAISS, local, persisté dans `data/index/`.
-- **Recherche hybride** : BM25 (mots-clés, via `rank_bm25`) + FAISS
-  (sémantique) combinés avec `EnsembleRetriever`, puis reclassés par un
-  cross-encoder multilingue (`cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`)
-  — voir `rag/retriever.py`. Nécessaire sur un document dense où plusieurs
-  passages se ressemblent lexicalement (ex. plusieurs fiches biographiques
-  avec la même structure).
+- **Traduction de la question** : le document est en anglais, les questions
+  en français. La question est traduite par le LLM avant la recherche
+  (`rag/query.py`, langue réglée par `LANGUE_CORPUS` dans `.env`). Le prompt
+  final reçoit la question d'origine, pour que la réponse reste en français.
+- **Recherche hybride** : BM25 (mots-clés, via `rank_bm25`, poids 0,4) +
+  FAISS (sémantique, poids 0,6) combinés avec `EnsembleRetriever`, puis
+  reclassés par un cross-encoder multilingue
+  (`cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`) — voir `rag/retriever.py`.
+  Nécessaire sur un document dense où plusieurs passages se ressemblent
+  (ex. plusieurs fiches biographiques avec la même structure).
+- **Prompt** : réponse uniquement à partir des extraits, source citée pour
+  chaque affirmation, refus explicite si l'information est absente, et
+  règles sur les chiffres (valeur du groupe ou d'une division, données
+  consolidées ou ajustées) — voir `rag/chain.py` et la section Évaluation.
 - **LLM** : Groq — `openai/gpt-oss-120b` par défaut, configurable via `.env`
-  (`GROQ_MODEL`), gratuit en usage modéré, très rapide — idéal pour une
-  démo réactive.
+  (`GROQ_MODEL`), gratuit en usage modéré, très rapide.
 - **Interface** : Streamlit, chat avec affichage des sources par réponse.
 
 ## Stack technique
@@ -221,6 +235,14 @@ gratuite), relancer la même commande avec `--reprendre`.
 - **Questions de synthèse** : pistes à tester, en priorité augmenter le
   nombre d'extraits pour ce type de question, ou découper le document par
   section plutôt que par blocs de 1 000 caractères.
+- **Sensibilité à la formulation** : « Qui est le directeur général ? »
+  trouve la bonne page, « Qui est le CEO de Safran ? » est refusée. La
+  traduction est correcte, mais le découpage a séparé le nom
+  d'Olivier Andriès de son titre dans l'organigramme (page 22) : aucun
+  des 6 extraits retrouvés ne contient le nom, et le modèle refuse au
+  lieu d'inventer. L'évaluation n'utilisait qu'une formulation par
+  question ; la prochaine version ajoutera des variantes (sigles,
+  reformulations).
 - **Taille de l'évaluation** : un seul document, une quarantaine de
   questions, notées par une seule personne. Les tendances sont nettes, les
   pourcentages restent indicatifs. Une notation automatique (RAGAS, ou un
